@@ -665,10 +665,12 @@
     let all = [];
     data.forEach(d => d.questions.forEach(q => all.push(Object.assign({ ch: d.id }, q))));
     const RANK = { mc: 0, short: 1, fill: 2, design: 3 };
-    // then by the earliest lecture section the question refers to (= the first 對應講義 link; ch03-s07 -> [3, 7])
-    const secKey = q => (q.secs || [q.sec || q.ch + "-s0"]).map(s => s.match(/\d+/g).map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1])[0], bySec = (a, b) => { const x = secKey(a), y = secKey(b); return x[0] - y[0] || x[1] - y[1]; };
+    // lecture order first: by the LATEST lecture section the question refers to (= the last 對應講義 link; ch03-s07 -> [3, 7]): a question
+    // comes only after everything it needs has been covered, so going through the list never jumps ahead in the lecture;
+    // questions on the same section go 單選 → 簡答 → 填空 → 設計 (easy to hard)
+    const secKey = q => (q.secs || [q.sec || q.ch + "-s0"]).map(s => s.match(/\d+/g).map(Number)).sort((x, y) => y[0] - x[0] || y[1] - x[1])[0], bySec = (a, b) => { const x = secKey(a), y = secKey(b); return x[0] - y[0] || x[1] - y[1]; };
     all = all.filter(q => RANGES[id].key ? q.key : !(KEY_PENDING && q.key));   // 重點題目 wait in their own range until checked
-    all = all.map((q, i) => [q, i]).sort((a, b) => RANGES[id].key ? a[0].key - b[0].key : (RANK[a[0].type] ?? 1) - (RANK[b[0].type] ?? 1) || bySec(a[0], b[0]) || a[1] - b[1]).map(x => x[0]);
+    all = all.map((q, i) => [q, i]).sort((a, b) => RANGES[id].key ? a[0].key - b[0].key : bySec(a[0], b[0]) || (RANK[a[0].type] ?? 1) - (RANK[b[0].type] ?? 1) || a[1] - b[1]).map(x => x[0]);
     const f = { src: "all" };
     app.innerHTML = `<div class="pagebar quizbar"><h1>題庫</h1><span id="sel"></span><div class="qfilters" id="filters"></div></div><div class="qwrap" id="qbox"></div>`;
     const rsel = document.createElement("select");
