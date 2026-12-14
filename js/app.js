@@ -509,7 +509,7 @@
   function chSelect(id, onChange, withStar) {
     const sel = document.createElement("select");
     sel.innerHTML = readyChapters().map(c => '<option value="' + c.id + '">' + esc(chLabel(c.id)) + "</option>").join("") +
-      (withStar ? '<option value="exam">考題重點</option>' : "");
+      (withStar ? '<option value="exam">考題重點</option>' + (KEYSEC.size ? '<option value="key">★ 重點章節</option>' : "") : "");
     sel.value = id; sel.onchange = () => onChange(sel.value); return sel;
   }
   const secNo = (chId, i) => +chId.replace("ch", "") + "-" + (i + 1);   // section number shown everywhere: 1-1, 1-2, …
@@ -545,10 +545,23 @@
     sc.innerHTML = `<div class="num">Exam</div><h2>考題重點</h2><div class="zh">收錄題庫中參考的小節，集中複習</div>
       <div class="chfoot"><div class="stat"><span>共 ${EXAM.size} 節</span></div><a class="btn primary" href="#/read/exam">開始閱讀</a></div>`;
     grid.appendChild(sc);
+    if (KEYSEC.size) {
+      const kc = document.createElement("div");
+      kc.className = "card ch examcard keycard";
+      kc.innerHTML = `<div class="num">Key</div><h2>★ 重點章節</h2><div class="zh">收錄重點題目參考的小節</div>
+        <div class="chfoot"><div class="stat"><span>共 ${KEYSEC.size} 節</span></div><a class="btn primary" href="#/read/key">開始閱讀</a></div>`;
+      grid.appendChild(kc);
+    }
   }
 
   // 考題重點 = every lecture section some quiz question refers to (build.py lists them per chapter in index.js)
-  const EXAM = new Set(CHAPTERS.flatMap(c => c.exam || []));
+  // 重點題目／重點章節: questions with q.key (= their number on the newest exam paper) and the sections they refer to.
+  // While KEY_PENDING is on they have their own quiz range and reading page; once the user has checked them, set it to
+  // false: the questions go back into Midterm／Final and the sections into 考題重點 (the ★ in front of the question stays).
+  const KEY_PENDING = true;
+  const KEYSEC = new Set(KEY_PENDING ? CHAPTERS.flatMap(c => c.key || []) : []);
+  const EXAM = new Set(CHAPTERS.flatMap(c => (c.exam || []).concat(KEY_PENDING ? [] : c.key || [])));
+  const HOT = sid => EXAM.has(sid) || KEYSEC.has(sid);   // light-yellow section title
 
   // small "are you sure" bubble next to a button (below it, or above when there is no room below)
   function confirmPop(btn, text, goLabel, onGo) {
@@ -572,11 +585,12 @@
   async function viewRead(id) {
     const ids = readyChapters().map(c => c.id);
     if (id === "star") id = "exam";   // old link of the former 星號重點 page
-    const examView = id === "exam";
+    if (id === "key" && !KEYSEC.size) id = "exam";
+    const examView = id === "exam" || id === "key", SET = id === "key" ? KEYSEC : EXAM;
     if (!examView && (!id || !ids.includes(id))) id = ids[0];
     // secs = [{s, no}]: one chapter, or (考題重點) every section the quiz refers to, in chapter order
     let secs = [];
-    if (examView) (await loadAll(ids)).forEach(d => d.sections.forEach((s, i) => { if (EXAM.has(s.id)) secs.push({ s, no: secNo(d.id, i) }); }));
+    if (examView) (await loadAll(ids)).forEach(d => d.sections.forEach((s, i) => { if (SET.has(s.id)) secs.push({ s, no: secNo(d.id, i) }); }));
     else secs = (await loadChapter(id)).sections.map((s, i) => ({ s, no: secNo(id, i) }));
     app.innerHTML = `<div class="pagebar readbar"><h1>重點閱讀</h1><span id="sel"></span><select id="secsel" class="secsel" aria-label="跳到小節"></select></div><div class="reader"><aside><details class="toc-wrap" open><summary>小節目錄</summary><div class="toc" id="toc"></div></details></aside><div id="secs"></div></div>`;
     $("#sel").appendChild(chSelect(id, v => (location.hash = "#/read/" + v), true));
@@ -597,7 +611,7 @@
       ss.onchange = () => { const el = document.getElementById(ss.value); if (el) el.scrollIntoView({ behavior: "instant" }); };
       markCur();
     };
-    box.innerHTML = secs.map(({ s, no }) => `<section class="sec${EXAM.has(s.id) ? " exam" : ""}" id="${s.id}"><header><h2><span class="secno">${no}</span> ${inline(s.title)}<small>${esc(s.zh)}</small></h2>
+    box.innerHTML = secs.map(({ s, no }) => `<section class="sec${HOT(s.id) ? " exam" : ""}" id="${s.id}"><header><h2><span class="secno">${no}</span> ${inline(s.title)}<small>${esc(s.zh)}</small></h2>
       <div class="sec-acts"><button class="learn donebtn ${mem.read[s.id] ? "on" : ""}" data-id="${s.id}" role="switch" aria-checked="${!!mem.read[s.id]}"><i class="dot"></i><span>已讀</span></button></div></header>
       <div class="body">${md(s.body)}</div></section>`).join("");
     $$(".donebtn", box).forEach(b => (b.onclick = () => {
@@ -624,7 +638,7 @@
     const d = await loadChapter(ch);
     const i = d.sections.findIndex(s => s.id === secId), s = d.sections[i];
     if (!s) return;
-    $("#mTitle", modal).classList.toggle("exam", EXAM.has(secId));   // same light-yellow title as on the reading page
+    $("#mTitle", modal).classList.toggle("exam", HOT(secId));   // same light-yellow title as on the reading page
     $("#mTitle", modal).innerHTML = '<span class="secno">' + secNo(ch, i) + "</span> " + inline(s.title) + '<small>' + esc(s.zh) + "</small>";
     $("#mBody", modal).innerHTML = md(s.body);
     // same 已讀 mark as the reading page (mem.read), so ticking it here also shows there
@@ -637,21 +651,24 @@
 
   /* quiz */
   // the quiz is split by exam range, not by chapter: 期中 = Ch1–5, 期末 = the rest
-  const RANGES = { mid: { label: "Midterm (Ch01–Ch05)", has: n => n <= 5 }, final: { label: "Final     (Ch06–Ch08)",   /* figure + hair spaces: "(Ch06" lines up under "(Ch01" (plain spaces would collapse) */ has: n => n > 5 } };
+  // two ranges: ★ 重點題目 (q.key, waiting to be checked: sorted by exam number) and the rest; once KEY_PENDING is off
+  // there is only one list with every question
+  const RANGES = KEY_PENDING ? { key: { label: "★ 重點題目", key: true }, other: { label: "其他題目" } } : { other: { label: "全部題目" } };
   async function viewQuiz(id) {
-    const chN = c => +c.replace("ch", "");
-    if (/^ch\d+$/.test(id || "")) id = RANGES.mid.has(chN(id)) ? "mid" : "final";   // old per-chapter links
-    if (!RANGES[id]) id = RANGES[mem.prefs.qrange] ? mem.prefs.qrange : "mid";      // last range used
+    if (!RANGES[id]) id = RANGES[mem.prefs.qrange] ? mem.prefs.qrange : Object.keys(RANGES)[0];   // last range used (old mid／final／chNN links land here too)
     if (mem.prefs.qrange !== id) { mem.prefs.qrange = id; save(); }
-    const useIds = readyChapters().map(c => c.id).filter(c => RANGES[id].has(chN(c)));
+    const useIds = readyChapters().map(c => c.id);
     const data = await loadAll(useIds);
     const secTitle = {};
     // every chapter's section names (from index.js), since a question can point into another chapter
     CHAPTERS.forEach(c => (c.secs || []).forEach(([sid, t], i) => (secTitle[sid] = secNo(c.id, i) + " " + t)));
     let all = [];
     data.forEach(d => d.questions.forEach(q => all.push(Object.assign({ ch: d.id }, q))));
-    const RANK = { mc: 0, short: 1, fill: 1, design: 2 };
-    all = all.map((q, i) => [q, i]).sort((a, b) => (RANK[a[0].type] ?? 1) - (RANK[b[0].type] ?? 1) || a[1] - b[1]).map(x => x[0]);
+    const RANK = { mc: 0, short: 1, fill: 2, design: 3 };
+    // then by the earliest lecture section the question refers to (= the first 對應講義 link; ch03-s07 -> [3, 7])
+    const secKey = q => (q.secs || [q.sec || q.ch + "-s0"]).map(s => s.match(/\d+/g).map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1])[0], bySec = (a, b) => { const x = secKey(a), y = secKey(b); return x[0] - y[0] || x[1] - y[1]; };
+    all = all.filter(q => RANGES[id].key ? q.key : !(KEY_PENDING && q.key));   // 重點題目 wait in their own range until checked
+    all = all.map((q, i) => [q, i]).sort((a, b) => RANGES[id].key ? a[0].key - b[0].key : (RANK[a[0].type] ?? 1) - (RANK[b[0].type] ?? 1) || bySec(a[0], b[0]) || a[1] - b[1]).map(x => x[0]);
     const f = { src: "all" };
     app.innerHTML = `<div class="pagebar quizbar"><h1>題庫</h1><span id="sel"></span><div class="qfilters" id="filters"></div></div><div class="qwrap" id="qbox"></div>`;
     const rsel = document.createElement("select");
@@ -680,7 +697,9 @@
       const q = list[pos];
       const nav = `<div class="progress"><button class="btn" id="prev" ${pos ? "" : "disabled"}>上一題</button><span>第 ${pos + 1} / ${list.length} 題</span><button class="btn primary" id="nextq" ${pos < list.length - 1 ? "" : "disabled"}>下一題</button></div>`;
       let inner = `<div class="meta"><button class="learn ${mem.learned[q.id] ? "on" : ""}" id="learnbtn" role="switch" aria-checked="${!!mem.learned[q.id]}"><i class="dot"></i><span>學會</span></button><span class="tag">${TYPES[q.type] || q.type}</span></div>`;
-      inner += `<div class="stem ${/\n|!\[/.test(q.q) ? "md body" : ""}" id="stem">${q.type === "fill" ? fillStem(q) : (/\n|!\[/.test(q.q) ? md(q.q) : inline(q.q))}</div>` +
+      let stemHtml = q.type === "fill" ? fillStem(q) : (/\n|!\[/.test(q.q) ? md(q.q) : inline(q.q));
+      if (q.key) { const st = '<span class="kstar" title="重點題目">★</span>'; stemHtml = /^<(p|div class="ln")>/.test(stemHtml) ? stemHtml.replace(/^(<[^>]+>)/, "$1" + st) : st + stemHtml; }
+      inner += `<div class="stem ${/\n|!\[/.test(q.q) ? "md body" : ""}" id="stem">${stemHtml}</div>` +
         // the question's Chinese: hidden until the question is answered (CSS: .q.qhide .zh-after)
         (typeof q.q_zh === "string" ? `<div class="stem-zh zh-after">${q.q_zh.split("\n").map(esc).join("<br>")}</div>` : "") + `<div id="ans"></div>`;
       box.innerHTML = `<div class="card q qhide">${inner}</div>` + nav;

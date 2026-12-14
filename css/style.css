@@ -289,3 +289,4 @@ svg.erd{width:100%;max-width:560px;height:auto;color:var(--text)}
 .stem .ln.gap{height:.8em}
 .stem-zh{margin-top:8px;color:var(--muted);font-size:14.5px;line-height:1.7}
 .opt-zh{display:block;margin-top:3px;color:var(--muted);font-size:13.5px}
+.kstar{color:#f5b301;margin-right:.35em}
