@@ -555,12 +555,12 @@
   }
 
   // 考題重點 = every lecture section some quiz question refers to (build.py lists them per chapter in index.js)
-  // 重點題目／重點章節: questions with q.key (= their number on the newest exam paper) and the sections they refer to.
-  // While KEY_PENDING is on they have their own quiz range and reading page; once the user has checked them, set it to
-  // false: the questions go back into Midterm／Final and the sections into 考題重點 (the ★ in front of the question stays).
+  // 重點題目: questions with q.key (= their number on the newest exam paper). While KEY_PENDING is on they have their own
+  // quiz range; once the user has checked them, set it to false and they join the rest (the ★ in front of the question stays).
+  // Their sections are always part of 考題重點 (one reading page, user's decision 2026-12-14); the separate 重點章節 page is off.
   const KEY_PENDING = true;
-  const KEYSEC = new Set(KEY_PENDING ? CHAPTERS.flatMap(c => c.key || []) : []);
-  const EXAM = new Set(CHAPTERS.flatMap(c => (c.exam || []).concat(KEY_PENDING ? [] : c.key || [])));
+  const KEYSEC = new Set();
+  const EXAM = new Set(CHAPTERS.flatMap(c => (c.exam || []).concat(c.key || [])));
   const HOT = sid => EXAM.has(sid) || KEYSEC.has(sid);   // light-yellow section title
 
   // small "are you sure" bubble next to a button (below it, or above when there is no room below)
