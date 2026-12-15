@@ -522,7 +522,7 @@
     await loadAll(ready.map(c => c.id));
     app.innerHTML = `
       <div class="pagebar"><h1>資料庫管理 互動學習站</h1></div>
-      <p class="lead">依林志偉老師講義整理，附題庫練習。滑鼠移到<span class="tip" data-zh="這就是翻譯提示">虛線底線</span>的字上就會出現中文（手機點一下）；學習記錄只存在你的瀏覽器裡。</p>
+      <p class="lead">依講義整理重點，附題庫練習。滑鼠移到<span class="tip" data-zh="這就是翻譯提示">虛線底線</span>的字上就會出現中文（手機點一下）；學習記錄只存在你的瀏覽器裡。</p>
       <div class="grid" id="chgrid"></div>`;
     const grid = $("#chgrid");
     CHAPTERS.forEach(c => {

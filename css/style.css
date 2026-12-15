@@ -32,14 +32,6 @@ button{font:inherit;color:inherit}
 .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
 :root{--pt:24px}
 main{max-width:1180px;margin:0 auto;padding:0 16px 60px;min-height:70vh}
-/* 專題討論｜學號: in the exact middle of the top bar, whatever the widths of the left / right parts */
-.top-in{position:relative}
-.who{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
-/* phones: the exact middle would cover the nav buttons, so it takes the free space between the nav and the right-hand button */
-@media (max-width:560px){
-  #nav{flex:none}
-  .who{position:static;transform:none;flex:1;min-width:0;text-align:center;font-size:12px;overflow:hidden;text-overflow:ellipsis}
-}
 .pagebar{position:sticky;top:calc(var(--hh,0px) - 1px);z-index:15;background:var(--bg);box-sizing:content-box;display:flex;align-items:center;flex-wrap:wrap;gap:12px;height:40px;margin:-1px 0 0;padding:calc(var(--pt) + 1px) 0 16px}
 .pagebar h1{margin:0}
 .fine{margin:18px 0 0;color:var(--muted);font-size:13px}
